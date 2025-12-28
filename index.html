@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Flip Deal Calculator</title>
+
+<!-- Chart.js CDN -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+/* Basic reset */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: 'Helvetica Neue', sans-serif;
+  background: #f4f7fa;
+  color: #333;
+  padding: 20px;
+}
+
+h1 {
+  text-align: center;
+  margin-bottom: 24px;
+  font-size: 1.9rem;
+  color: #1a1a1a;
+}
+
+.container {
+  max-width: 900px;
+  margin: auto;
+}
+
+/* Form UI */
+.card {
+  background: white;
+  border-radius: 10px;
+  padding: 20px;
+  margin-bottom: 20px;
+  box-shadow: 0 3px 8px rgba(0,0,0,0.12);
+}
+
+input[type="number"] {
+  width: 100%;
+  border: 1px solid #ccc;
+  padding: 8px;
+  margin-top: 6px;
+  margin-bottom: 12px;
+  border-radius: 6px;
+}
+
+/* Buttons */
+button {
+  display: block;
+  width: 100%;
+  background: #0073e6;
+  color: white;
+  padding: 12px;
+  font-size: 1rem;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  margin-top: 10px;
+}
+
+button:hover {
+  background: #005bb5;
+}
+
+/* Outputs */
+.output-section {
+  background: #f0f8ff;
+  padding: 15px;
+  border-radius: 6px;
+  margin-top: 12px;
+  font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+<h1>Flip Deal Calculator & Charts</h1>
+
+<div class="card">
+  <h3>Inputs</h3>
+
+  <label>ARV / Market Price ($)</label>
+  <input id="marketPrice" type="number" />
+
+  <label>% of Market Value</label>
+  <input id="percentValue" type="number" />
+
+  <label>Realtor Fee %</label>
+  <input id="realtorFee" type="number" />
+
+  <label>Buy Closing %</label>
+  <input id="closingFront" type="number" />
+
+  <label>Sell Closing %</label>
+  <input id="closingBack" type="number" />
+
+  <label>Title Insurance ($)</label>
+  <input id="titleInsurance" type="number" />
+
+  <label>E-File Fee ($)</label>
+  <input id="efileFee" type="number" />
+
+  <label>Recording Fee ($)</label>
+  <input id="recordingFee" type="number" />
+
+  <label>State Tax ($)</label>
+  <input id="stateTax" type="number" />
+
+  <label>Other Costs ($)</label>
+  <input id="otherExpenses" type="number" />
+
+  <label>Repairs ($)</label>
+  <input id="repairs" type="number" />
+
+  <label>Interest / Holding ($)</label>
+  <input id="interest" type="number" />
+
+  <label>Months Held</label>
+  <input id="monthsHeld" type="number" />
+
+  <button onclick="computeResults()">Calculate</button>
+</div>
+
+<div class="card output-section" id="results"></div>
+
+<div class="card">
+  <h3>Charts</h3>
+  <canvas id="profitChart" height="200"></canvas>
+  <canvas id="costChart" height="200" style="margin-top:30px;"></canvas>
+</div>
+</div>
+
+<script>
+// GLOBAL VARIABLES FOR CHARTS
+let profitChart, costChart;
+
+function computeResults() {
+  const mp = parseFloat(document.getElementById("marketPrice").value);
+  const pv = parseFloat(document.getElementById("percentValue").value) / 100;
+  const rf = parseFloat(document.getElementById("realtorFee").value) / 100;
+  const cf = parseFloat(document.getElementById("closingFront").value) / 100;
+  const cb = parseFloat(document.getElementById("closingBack").value) / 100;
+  const ti = parseFloat(document.getElementById("titleInsurance").value);
+  const ef = parseFloat(document.getElementById("efileFee").value);
+  const rr = parseFloat(document.getElementById("recordingFee").value);
+  const st = parseFloat(document.getElementById("stateTax").value);
+  const oe = parseFloat(document.getElementById("otherExpenses").value);
+  const rep = parseFloat(document.getElementById("repairs").value);
+  const intCost = parseFloat(document.getElementById("interest").value);
+  const months = parseFloat(document.getElementById("monthsHeld").value);
+
+  const salePrice = mp * pv;
+  const realtorCost = salePrice * rf;
+  const closingBuy = salePrice * cf;
+  const closingSell = salePrice * cb;
+  const totalFees = realtorCost + closingBuy + closingSell + ti + ef + rr + st + oe;
+  const totalCost  = totalFees + rep + intCost;
+  const mao = salePrice - totalCost;
+  const profit = (salePrice - (totalCost + mao));
+  const profitPerMonth = profit / (months || 1);
+
+  document.getElementById("results").innerHTML = `
+    Sale Price: $${salePrice.toLocaleString()}<br>
+    Total Cost: $${totalCost.toLocaleString()}<br>
+    MAO: $${mao.toLocaleString()}<br>
+    Profit: $${profit.toLocaleString()}<br>
+    Profit / Month: $${profitPerMonth.toLocaleString()}
+  `;
+
+  updateProfitGraph(mao, salePrice, totalCost);
+  updateCostPie(realtorCost, closingBuy + closingSell, rep, intCost, ti + ef + rr + st + oe);
+}
+
+// UPDATE PROFIT CHART
+function updateProfitGraph(mao, salePrice, totalCost) {
+  const offers = [
+    mao - 20000, mao - 10000,
+    mao, mao + 10000, mao + 20000
+  ];
+
+  const profits = offers.map(o => (salePrice - totalCost) - o);
+
+  const ctx1 = document.getElementById('profitChart').getContext('2d');
+
+  if (profitChart) profitChart.destroy();
+
+  profitChart = new Chart(ctx1, {
+    type: 'line',
+    data: {
+      labels: offers.map(x => `$${x.toLocaleString()}`),
+      datasets: [{
+        label: 'Profit',
+        borderColor: 'blue',
+        fill: false,
+        data: profits
+      }]
+    },
+    options: {
+      responsive: true,
+      scales: { y: { beginAtZero: true } }
+    }
+  });
+}
+
+// UPDATE COST BREAKDOWN
+function updateCostPie(a, b, c, d, e) {
+  const ctx2 = document.getElementById('costChart').getContext('2d');
+
+  if (costChart) costChart.destroy();
+
+  costChart = new Chart(ctx2, {
+    type: 'pie',
+    data: {
+      labels: ['Realtor', 'Closing', 'Repairs', 'Holding', 'Other'],
+      datasets: [{
+        data: [a, b, c, d, e],
+        backgroundColor: ['red','orange','green','purple','teal']
+      }]
+    }
+  });
+}
+</script>
+
+</body>
+</html>
